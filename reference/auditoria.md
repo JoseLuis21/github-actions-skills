@@ -97,7 +97,21 @@ Y el `container-name` debe ser idéntico al de la task definition: si no coincid
 no reemplaza la imagen, el deploy sale verde y no cambia nada. Verifícalo con
 `aws ecs describe-task-definition --query 'taskDefinition.containerDefinitions[].name'`.
 
-## 9. Imagen base de `public.ecr.aws` sin login
+## 9. Imagen base desde Docker Hub
+
+```bash
+# FROM sin registry = Docker Hub (ignora alias de etapas y ARG con registry propio)
+grep -rnE '^FROM[[:space:]]+(--platform=[^[:space:]]+[[:space:]]+)?[a-z0-9._-]+(/[a-z0-9._-]+)?(:[^[:space:]]+)?([[:space:]]|$)' \
+  Dockerfile* */Dockerfile* 2>/dev/null | grep -v 'public.ecr.aws\|\.dkr\.ecr\.'
+grep -rnE 'ARG [A-Z_]*IMAGE=' Dockerfile* */Dockerfile* 2>/dev/null   # bases que vienen por ARG
+```
+→ cada imagen oficial pasa a su espejo en ECR Public, mismo tag:
+`FROM node:20-alpine` → `FROM public.ecr.aws/docker/library/node:20-alpine`. Revisa a mano lo
+que la grep devuelve: un `FROM builder` que apunta a una etapa anterior del mismo Dockerfile
+no es una imagen. Después aplica el punto 10: sin el login público el pull sigue siendo
+anónimo. Síntoma en el log: `429 Too Many Requests` en `registry-1.docker.io`.
+
+## 10. Imagen base de `public.ecr.aws` sin login
 
 ```bash
 grep -rln 'public.ecr.aws' Dockerfile* */Dockerfile* 2>/dev/null   # ¿algún FROM público?
@@ -118,7 +132,7 @@ mergearlo, verifica la política IAM del usuario** (`simulate-principal-policy`,
 "Permisos IAM" en `SKILL.md`): sin ella el paso falla siempre con `not authorized to perform:
 ecr-public:GetAuthorizationToken`.
 
-## 10. Incoherencias que solo se ven mirando varios repos a la vez
+## 11. Incoherencias que solo se ven mirando varios repos a la vez
 
 Vale la pena revisarlas de a una, no automatizarlas: casi siempre hay una razón histórica
 detrás, y "arreglarlas" sin preguntar rompe algo.

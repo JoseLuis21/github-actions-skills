@@ -1,6 +1,6 @@
 ---
 name: github-actions-skills
-description: Escribe, migra o revisa un workflow de GitHub Actions que construye una imagen Docker, la sube a ECR y la despliega en un servicio ECS, en una Lambda de contenedor, o solo publica la imagen. Úsala cuando pidan crear el `.github/workflows/*.yml` de deploy de un microservicio/API/consumer/lambda en AWS, clonar el deploy de otro repo, pasar un deploy a ARM64/Graviton, arreglar un workflow viejo (`::set-output`, sin cache, sin tag por SHA, doble `docker login`), añadir notificaciones a Slack, inyectar secretos de Secrets Manager en el build, o arreglar un build que falla con `429 Too Many Requests` / `Data limit exceeded` al bajar una imagen base de `public.ecr.aws`.
+description: Escribe, migra o revisa un workflow de GitHub Actions que construye una imagen Docker, la sube a ECR y la despliega en un servicio ECS, en una Lambda de contenedor, o solo publica la imagen. Úsala cuando pidan crear el `.github/workflows/*.yml` de deploy de un microservicio/API/consumer/lambda en AWS, clonar el deploy de otro repo, pasar un deploy a ARM64/Graviton, arreglar un workflow viejo (`::set-output`, sin cache, sin tag por SHA, doble `docker login`), añadir notificaciones a Slack, inyectar secretos de Secrets Manager en el build, o arreglar un build que falla con `429 Too Many Requests` / `toomanyrequests` / `Data limit exceeded` al bajar una imagen base (de Docker Hub `registry-1.docker.io` o de `public.ecr.aws`).
 ---
 
 # Deploys a AWS desde GitHub Actions
@@ -118,6 +118,16 @@ failed jobs", sin commit nuevo.
   que es donde está el trabajo caro.
 - **`aws-actions/amazon-ecr-login@v2` ya deja hecho el `docker login`.** Repetir
   `aws ecr get-login-password | docker login` después es ruido heredado de copiar y pegar.
+- **Ningún `FROM` desde Docker Hub.** Un `FROM` sin registry (`node:20-alpine`,
+  `golang:1.25-alpine`, `alpine:3.22`, `nginx`, `php:8.3-fpm`) baja de Docker Hub, y su
+  cuota anónima también es por IP: en los runners compartidos el build falla al azar con
+  `429 Too Many Requests` en `load metadata for docker.io/library/...` (`HEAD request to
+  https://registry-1.docker.io/v2/...`), antes de compilar nada. Reintentar no sirve: la IP
+  sigue agotada. Las imágenes oficiales (`library/*`) están espejadas en ECR Public con el
+  mismo contenido: `node:20-alpine` → `public.ecr.aws/docker/library/node:20-alpine`. Cambia
+  el `FROM` y aplica la regla siguiente (el login público), porque al pasar a ECR Public el
+  pull anónimo tiene el mismo problema. Imágenes de terceros que no son `library/*` (p. ej.
+  `bitnami/...`) se buscan en `gallery.ecr.aws`; si no están, se copian a un ECR privado.
 - **Si algún `FROM` sale de `public.ecr.aws`, login también a ECR Public.** El login de
   arriba es solo para el ECR privado. Sin el segundo, el pull de la imagen base es anónimo,
   la cuota de ECR Public para anónimos es **por IP** y los runners `ubuntu-latest` comparten
