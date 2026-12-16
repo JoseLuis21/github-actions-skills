@@ -139,6 +139,19 @@ failed jobs", sin commit nuevo.
   traen; **antes de dejarlo, asegura la política IAM** (sección siguiente): sin ella el deploy
   pasa de fallar a veces a fallar siempre, con `not authorized to perform:
   ecr-public:GetAuthorizationToken`. No lo tapes con `continue-on-error`: se arregla en IAM.
+- **Buildx y QEMU tampoco bajan de Docker Hub.** `docker/setup-buildx-action` arranca un
+  contenedor `moby/buildkit` y `docker/setup-qemu-action` uno `tonistiigi/binfmt`, y por
+  defecto los dos salen de Docker Hub aunque ningún `FROM` lo haga. Ahí el build falla antes
+  de empezar, en el paso `Set up Docker Buildx`: `failed to fetch oauth token`, `authentication
+  required - incorrect username or password` o `429`. Reintentar no sirve. Los dos tienen
+  espejo en ECR Public: `driver-opts: image=public.ecr.aws/vend/moby/buildkit:buildx-stable-1`
+  en buildx e `image: public.ecr.aws/vend/tonistiigi/binfmt:latest` en QEMU, y los dos pasos
+  van **después** del login a ECR Public para que el pull no sea anónimo. Las plantillas ya
+  lo traen.
+  Lo mismo pasa con `# syntax=docker/dockerfile:1.x` en la primera línea del Dockerfile:
+  BuildKit baja ese frontend de Docker Hub y no tiene espejo en ECR Public (`401 ...
+  repository:docker/dockerfile:pull`). Quítala: el frontend integrado ya soporta cache
+  mounts y `--platform`.
 - **La task definition se lee siempre de la familia, sin `:revision`.**
   `describe-task-definition --task-definition <FAMILIA>` devuelve la última ACTIVE, así el
   deploy respeta un cambio de CPU/memoria/rol hecho en la consola en vez de pisarlo.

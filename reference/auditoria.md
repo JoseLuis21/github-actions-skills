@@ -132,7 +132,26 @@ mergearlo, verifica la política IAM del usuario** (`simulate-principal-policy`,
 "Permisos IAM" en `SKILL.md`): sin ella el paso falla siempre con `not authorized to perform:
 ecr-public:GetAuthorizationToken`.
 
-## 11. Incoherencias que solo se ven mirando varios repos a la vez
+## 11. Buildx o QEMU bajando su imagen de Docker Hub
+
+```bash
+grep -rn -A3 'setup-buildx-action' .github/workflows | grep -c 'public.ecr.aws/vend/moby/buildkit'
+grep -rn -A4 'setup-qemu-action'   .github/workflows | grep -c 'public.ecr.aws/vend/tonistiigi/binfmt'
+```
+→ cada `setup-buildx-action` necesita `driver-opts: image=public.ecr.aws/vend/moby/buildkit:buildx-stable-1`
+y cada `setup-qemu-action` `image: public.ecr.aws/vend/tonistiigi/binfmt:latest`, y los dos
+pasos van después del login a ECR Public. Sin eso el deploy falla en `Set up Docker Buildx`
+con `failed to fetch oauth token` o `authentication required`, aunque el Dockerfile ya no
+toque Docker Hub.
+
+```bash
+grep -rn '^# syntax=' Dockerfile* */Dockerfile* 2>/dev/null
+```
+→ bórrala. Baja el frontend `docker/dockerfile` de Docker Hub (sin espejo en ECR Public) y
+falla con `401 ... repository:docker/dockerfile:pull`. El frontend integrado de BuildKit ya
+soporta cache mounts y `--platform`.
+
+## 12. Incoherencias que solo se ven mirando varios repos a la vez
 
 Vale la pena revisarlas de a una, no automatizarlas: casi siempre hay una razón histórica
 detrás, y "arreglarlas" sin preguntar rompe algo.
